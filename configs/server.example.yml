@@ -1,0 +1,68 @@
+---
+# ============================================================
+# Server Provisioner — Configuration File
+# ============================================================
+# Copy this file to server.yml and edit to match your setup:
+#   cp configs/server.example.yml configs/server.yml
+#
+# Or use the interactive wizard:
+#   ./scripts/setup.sh
+# ============================================================
+
+# --- Target Server ---
+server:
+  host: 192.168.1.100
+  user: deploy
+  ssh_key: ~/.ssh/id_rsa
+  # port: 22  # optional, default 22
+
+# --- Project ---
+project:
+  name: my-app
+  domain: myapp.example.com
+
+# --- Services ---
+# Set to true for simple enable, or use object for advanced config.
+services:
+  nginx: true
+
+  postgresql:
+    enabled: true
+    version: "15"              # Docker image tag
+    databases:                 # Auto-created on first run
+      - app_db
+      - auth_db
+
+  redis:
+    enabled: true
+    # version: "alpine"
+
+  rabbitmq:
+    enabled: true
+    # version: "3-management-alpine"
+
+  mysql:
+    enabled: false
+    # version: "8.0"
+    # databases:
+    #   - app_db
+
+  mongodb:
+    enabled: false
+    # version: "7.0"
+
+# --- SSL (via Let's Encrypt) ---
+ssl:
+  enabled: true
+  email: admin@example.com
+  # domains are auto-derived from project.domain if not specified
+  # domains:
+  #   - myapp.example.com
+  #   - api.myapp.example.com
+
+# --- Firewall ---
+# firewall_enabled: true
+# firewall_allowed_ports:
+#   - "22/tcp"
+#   - "80/tcp"
+#   - "443/tcp"
