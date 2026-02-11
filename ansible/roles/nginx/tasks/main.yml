@@ -1,0 +1,84 @@
+---
+# ============================================================
+# Role: nginx — Install & Configure Nginx + Optional SSL
+# ============================================================
+
+- name: Install Nginx
+  become: true
+  apt:
+    name: nginx
+    state: present
+    update_cache: yes
+
+- name: Install Certbot (for SSL)
+  become: true
+  apt:
+    name:
+      - certbot
+      - python3-certbot-nginx
+    state: present
+  when: ssl.enabled | default(false)
+
+- name: Create Nginx config directories
+  become: true
+  file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - /etc/nginx/conf.d
+    - /etc/nginx/snippets
+
+- name: Render main Nginx config
+  become: true
+  template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/nginx.conf
+    mode: '0644'
+  notify: reload nginx
+
+- name: Render site configuration
+  become: true
+  template:
+    src: site.conf.j2
+    dest: "/etc/nginx/conf.d/{{ project_name }}.conf"
+    mode: '0644'
+  notify: reload nginx
+
+- name: Remove default Nginx site
+  become: true
+  file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: reload nginx
+
+- name: Ensure Nginx is running
+  become: true
+  service:
+    name: nginx
+    state: started
+    enabled: true
+
+- name: Obtain SSL certificate
+  become: true
+  command: >
+    certbot --nginx --non-interactive --agree-tos
+    --email {{ ssl.email }}
+    {% for domain in ssl.domains | default([project_domain]) %}
+    -d {{ domain }}
+    {% endfor %}
+  when:
+    - ssl.enabled | default(false)
+    - ssl.email | default('') | length > 0
+  register: certbot_result
+  changed_when: "'Congratulations' in certbot_result.stdout"
+  ignore_errors: true
+
+- name: Setup SSL auto-renewal cron
+  become: true
+  cron:
+    name: "Certbot auto-renewal"
+    minute: "30"
+    hour: "2"
+    job: "certbot renew --quiet --post-hook 'systemctl reload nginx'"
+  when: ssl.enabled | default(false)
