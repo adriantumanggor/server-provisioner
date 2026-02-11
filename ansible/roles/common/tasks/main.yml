@@ -1,0 +1,68 @@
+---
+# ============================================================
+# Role: common — Base server setup
+# ============================================================
+
+- name: Update apt cache
+  become: true
+  apt:
+    update_cache: yes
+    cache_valid_time: 3600
+
+- name: Install essential packages
+  become: true
+  apt:
+    name:
+      - curl
+      - wget
+      - git
+      - htop
+      - unzip
+      - ca-certificates
+      - gnupg
+      - lsb-release
+      - python3-pip
+      - apt-transport-https
+      - software-properties-common
+      - ufw
+    state: present
+
+- name: Set timezone
+  become: true
+  command: timedatectl set-timezone {{ timezone | default('UTC') }}
+  changed_when: false
+
+- name: Allow SSH through firewall
+  become: true
+  command: ufw allow 22/tcp
+  changed_when: false
+  when: firewall_enabled | default(true)
+
+- name: Allow configured ports through firewall
+  become: true
+  command: "ufw allow {{ item }}"
+  loop: "{{ firewall_allowed_ports | default([]) }}"
+  changed_when: false
+  when: firewall_enabled | default(true)
+
+- name: Allow HTTP through firewall
+  become: true
+  command: ufw allow 80/tcp
+  changed_when: false
+  when:
+    - firewall_enabled | default(true)
+    - services.nginx | default(false)
+
+- name: Allow HTTPS through firewall
+  become: true
+  command: ufw allow 443/tcp
+  changed_when: false
+  when:
+    - firewall_enabled | default(true)
+    - services.nginx | default(false)
+
+- name: Enable UFW with default deny
+  become: true
+  shell: echo "y" | ufw enable
+  changed_when: false
+  when: firewall_enabled | default(true)

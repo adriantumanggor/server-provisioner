@@ -1,0 +1,69 @@
+---
+# ============================================================
+# Role: docker — Install Docker CE + Compose Plugin
+# ============================================================
+
+- name: Check if Docker is installed
+  command: docker --version
+  register: docker_check
+  ignore_errors: true
+  changed_when: false
+
+- name: Add Docker GPG key
+  become: true
+  shell: |
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor --yes -o /etc/apt/keyrings/docker.gpg
+    chmod a+r /etc/apt/keyrings/docker.gpg
+  when: docker_check.rc != 0
+  args:
+    creates: /etc/apt/keyrings/docker.gpg
+
+- name: Add Docker repository
+  become: true
+  shell: |
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
+    https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" | \
+    tee /etc/apt/sources.list.d/docker.list > /dev/null
+  when: docker_check.rc != 0
+  args:
+    creates: /etc/apt/sources.list.d/docker.list
+
+- name: Install Docker CE
+  become: true
+  apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+    update_cache: yes
+  when: docker_check.rc != 0
+
+- name: Ensure Docker is running
+  become: true
+  service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Add deploy user to docker group
+  become: true
+  user:
+    name: "{{ ansible_user }}"
+    groups: docker
+    append: true
+  ignore_errors: true
+
+- name: Create Docker network
+  become: true
+  command: >
+    docker network create
+    --driver bridge
+    --subnet {{ docker_network_subnet }}
+    {{ docker_network_name }}
+  register: network_result
+  failed_when: false
+  changed_when: network_result.rc == 0
