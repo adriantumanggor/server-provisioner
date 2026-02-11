@@ -1,0 +1,24 @@
+---
+# ============================================================
+# SECRETS — Encrypt this file with: ansible-vault encrypt vault.yml
+# ============================================================
+
+# PostgreSQL
+vault_postgres_user: "postgres"
+vault_postgres_password: "CHANGE_ME_postgres_password"
+
+# MySQL
+vault_mysql_root_password: "CHANGE_ME_mysql_root_password"
+vault_mysql_user: "appuser"
+vault_mysql_password: "CHANGE_ME_mysql_password"
+
+# Redis
+vault_redis_password: "CHANGE_ME_redis_password"
+
+# RabbitMQ
+vault_rabbitmq_user: "rabbitmq"
+vault_rabbitmq_password: "CHANGE_ME_rabbitmq_password"
+
+# MongoDB
+vault_mongodb_root_user: "admin"
+vault_mongodb_root_password: "CHANGE_ME_mongodb_password"

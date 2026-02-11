@@ -1,0 +1,53 @@
+---
+# ============================================================
+# Server Provisioner — Default Variables
+# ============================================================
+# Override these in your server.yml config or vault.yml
+
+# --- Project ---
+project_name: "my-app"
+project_dir: "/opt/{{ project_name }}"
+docker_network_name: "{{ project_name }}-net"
+docker_network_subnet: "172.24.0.0/24"
+
+# --- Services Toggle (overridden by server.yml) ---
+services:
+  nginx: false
+  postgresql:
+    enabled: false
+    version: "15"
+    port: 5432
+    databases: []
+  mysql:
+    enabled: false
+    version: "8.0"
+    port: 3306
+    databases: []
+  redis:
+    enabled: false
+    version: "alpine"
+    port: 6379
+  rabbitmq:
+    enabled: false
+    version: "3-management-alpine"
+    port: 5672
+    management_port: 15672
+  mongodb:
+    enabled: false
+    version: "7.0"
+    port: 27017
+
+# --- SSL ---
+ssl:
+  enabled: false
+  email: ""
+  domains: []
+
+# --- Nginx ---
+nginx_worker_processes: auto
+nginx_worker_connections: 1024
+
+# --- Firewall ---
+firewall_enabled: true
+firewall_allowed_ports:
+  - "22/tcp"    # SSH
