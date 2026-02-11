@@ -1,0 +1,71 @@
+---
+# ============================================================
+# teardown.yml — Stop and Clean Up All Services
+# ============================================================
+# Usage:
+#   ansible-playbook teardown.yml -i inventory/hosts.ini -e "@../../configs/server.yml"
+# ============================================================
+
+- name: Teardown Server — {{ project_name | default('server') }}
+  hosts: servers
+  become: true
+  gather_facts: false
+
+  vars_files:
+    - ../group_vars/all/defaults.yml
+
+  vars:
+    project_name: "{{ project.name | default('my-app') }}"
+    project_dir: "/opt/{{ project_name }}"
+    remove_volumes: false  # Set to true to also delete data
+
+  tasks:
+    - name: Display teardown warning
+      debug:
+        msg: |
+          ⚠️  Tearing down {{ project_name }} services...
+          Remove volumes: {{ remove_volumes }}
+
+    - name: Get list of project containers
+      become: true
+      shell: "docker ps -a --filter name={{ project_name }} --format '{{ '{{' }}.Names{{ '}}' }}'"
+      register: containers
+      changed_when: false
+      ignore_errors: true
+
+    - name: Stop project containers
+      become: true
+      command: "docker stop {{ item }}"
+      loop: "{{ containers.stdout_lines | default([]) }}"
+      ignore_errors: true
+      when: containers.stdout_lines | default([]) | length > 0
+
+    - name: Remove project containers
+      become: true
+      command: "docker rm {{ item }}"
+      loop: "{{ containers.stdout_lines | default([]) }}"
+      ignore_errors: true
+      when: containers.stdout_lines | default([]) | length > 0
+
+    - name: Remove Docker network
+      become: true
+      command: "docker network rm {{ docker_network_name }}"
+      ignore_errors: true
+
+    - name: Remove project data (when remove_volumes is true)
+      become: true
+      file:
+        path: "{{ project_dir }}"
+        state: absent
+      when: remove_volumes | bool
+
+    - name: Teardown summary
+      debug:
+        msg: |
+          ✅ Teardown complete.
+          {% if not remove_volumes %}
+          Data volumes at {{ project_dir }} are preserved.
+          Run with -e remove_volumes=true to delete data.
+          {% else %}
+          All data at {{ project_dir }} has been removed.
+          {% endif %}

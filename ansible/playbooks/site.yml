@@ -1,0 +1,106 @@
+---
+# ============================================================
+# site.yml — Main Server Provisioning Playbook
+# ============================================================
+# Usage:
+#   ansible-playbook site.yml -i inventory/hosts.ini -e "@../../configs/server.yml"
+# ============================================================
+
+- name: Provision Server — {{ project_name | default('server') }}
+  hosts: servers
+  become: true
+  gather_facts: true
+
+  vars_files:
+    - ../group_vars/all/defaults.yml
+    - ../group_vars/all/vault.yml
+
+  vars:
+    project_domain: "{{ project.domain | default('') }}"
+    project_name: "{{ project.name | default('my-app') }}"
+    project_dir: "/opt/{{ project_name }}"
+
+    # Determine which docker-based services are enabled
+    docker_services: >-
+      {{
+        ([] +
+          ((['postgresql']) if (services.postgresql.enabled | default(false)) else []) +
+          ((['mysql']) if (services.mysql.enabled | default(false)) else []) +
+          ((['redis']) if (services.redis.enabled | default(false)) else []) +
+          ((['rabbitmq']) if (services.rabbitmq.enabled | default(false)) else []) +
+          ((['mongodb']) if (services.mongodb.enabled | default(false)) else [])
+        )
+      }}
+
+  pre_tasks:
+    - name: Display provisioning summary
+      debug:
+        msg: |
+          ╔══════════════════════════════════════════════╗
+          ║       Server Provisioner — Starting          ║
+          ╠══════════════════════════════════════════════╣
+          ║  Project:  {{ project_name | default('N/A') }}
+          ║  Domain:   {{ project_domain | default('N/A') }}
+          ║  Host:     {{ inventory_hostname }}
+          ║  Services: {{ docker_services | join(', ') }}
+          ║  Nginx:    {{ services.nginx | default(false) }}
+          ║  SSL:      {{ ssl.enabled | default(false) }}
+          ╚══════════════════════════════════════════════╝
+
+    - name: Create project directory
+      file:
+        path: "{{ project_dir }}"
+        state: directory
+        mode: '0755'
+
+  roles:
+    - role: common
+
+    - role: docker
+      when: docker_services | length > 0
+
+    - role: nginx
+      when: services.nginx | default(false)
+
+    - role: postgresql
+      when: services.postgresql.enabled | default(false)
+
+    - role: mysql
+      when: services.mysql.enabled | default(false)
+
+    - role: redis
+      when: services.redis.enabled | default(false)
+
+    - role: rabbitmq
+      when: services.rabbitmq.enabled | default(false)
+
+    - role: mongodb
+      when: services.mongodb.enabled | default(false)
+
+  post_tasks:
+    - name: Display connection info
+      debug:
+        msg: |
+          ╔══════════════════════════════════════════════╗
+          ║     Provisioning Complete! 🎉                ║
+          ╠══════════════════════════════════════════════╣
+          {% if services.postgresql.enabled | default(false) %}
+          ║  PostgreSQL:  {{ inventory_hostname }}:{{ services.postgresql.port | default(5432) }}
+          {% endif %}
+          {% if services.mysql.enabled | default(false) %}
+          ║  MySQL:       {{ inventory_hostname }}:{{ services.mysql.port | default(3306) }}
+          {% endif %}
+          {% if services.redis.enabled | default(false) %}
+          ║  Redis:       {{ inventory_hostname }}:{{ services.redis.port | default(6379) }}
+          {% endif %}
+          {% if services.rabbitmq.enabled | default(false) %}
+          ║  RabbitMQ:    {{ inventory_hostname }}:{{ services.rabbitmq.port | default(5672) }}
+          ║  RabbitMQ UI: http://{{ inventory_hostname }}:{{ services.rabbitmq.management_port | default(15672) }}
+          {% endif %}
+          {% if services.mongodb.enabled | default(false) %}
+          ║  MongoDB:     {{ inventory_hostname }}:{{ services.mongodb.port | default(27017) }}
+          {% endif %}
+          {% if services.nginx | default(false) %}
+          ║  Nginx:       http://{{ project_domain | default(inventory_hostname) }}
+          {% endif %}
+          ╚══════════════════════════════════════════════╝
