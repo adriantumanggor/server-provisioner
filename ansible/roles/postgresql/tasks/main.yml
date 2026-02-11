@@ -1,0 +1,65 @@
+---
+# ============================================================
+# Role: postgresql — PostgreSQL via Docker
+# ============================================================
+
+- name: Set PostgreSQL variables
+  set_fact:
+    pg_version: "{{ services.postgresql.version | default('15') }}"
+    pg_port: "{{ services.postgresql.port | default(5432) }}"
+    pg_databases: "{{ services.postgresql.databases | default([]) }}"
+    pg_container_name: "{{ project_name }}-postgres"
+
+- name: Create PostgreSQL data directory
+  become: true
+  file:
+    path: "{{ project_dir }}/postgres"
+    state: directory
+    mode: '0755'
+
+- name: Generate init.sql for database creation
+  become: true
+  template:
+    src: init.sql.j2
+    dest: "{{ project_dir }}/postgres/init.sql"
+    mode: '0644'
+  when: pg_databases | length > 0
+
+- name: Start PostgreSQL container
+  become: true
+  command: >
+    docker run -d
+    --name {{ pg_container_name }}
+    --restart always
+    --network {{ docker_network_name }}
+    -e POSTGRES_USER={{ vault_postgres_user }}
+    -e POSTGRES_PASSWORD={{ vault_postgres_password }}
+    -p {{ pg_port }}:5432
+    -v {{ project_dir }}/postgres/data:/var/lib/postgresql/data
+    {% if pg_databases | length > 0 %}
+    -v {{ project_dir }}/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    {% endif %}
+    postgres:{{ pg_version }}-alpine
+  register: pg_start
+  failed_when: false
+  changed_when: pg_start.rc == 0
+
+- name: Check if PostgreSQL container is already running
+  become: true
+  command: docker ps -q -f name={{ pg_container_name }}
+  register: pg_running
+  changed_when: false
+  when: pg_start.rc != 0
+
+- name: Start existing PostgreSQL container
+  become: true
+  command: docker start {{ pg_container_name }}
+  when:
+    - pg_start.rc != 0
+    - pg_running.stdout | length > 0
+
+- name: Allow PostgreSQL port through firewall
+  become: true
+  command: "ufw allow {{ pg_port }}/tcp"
+  changed_when: false
+  when: firewall_enabled | default(true)

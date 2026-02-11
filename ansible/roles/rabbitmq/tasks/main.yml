@@ -1,0 +1,54 @@
+---
+# ============================================================
+# Role: rabbitmq — RabbitMQ via Docker
+# ============================================================
+
+- name: Set RabbitMQ variables
+  set_fact:
+    rabbitmq_version: "{{ services.rabbitmq.version | default('3-management-alpine') }}"
+    rabbitmq_port: "{{ services.rabbitmq.port | default(5672) }}"
+    rabbitmq_mgmt_port: "{{ services.rabbitmq.management_port | default(15672) }}"
+    rabbitmq_container_name: "{{ project_name }}-rabbitmq"
+
+- name: Start RabbitMQ container
+  become: true
+  command: >
+    docker run -d
+    --name {{ rabbitmq_container_name }}
+    --restart always
+    --network {{ docker_network_name }}
+    -e RABBITMQ_DEFAULT_USER={{ vault_rabbitmq_user }}
+    -e RABBITMQ_DEFAULT_PASS={{ vault_rabbitmq_password }}
+    -p {{ rabbitmq_port }}:5672
+    -p {{ rabbitmq_mgmt_port }}:15672
+    -v {{ project_dir }}/rabbitmq/data:/var/lib/rabbitmq
+    rabbitmq:{{ rabbitmq_version }}
+  register: rmq_start
+  failed_when: false
+  changed_when: rmq_start.rc == 0
+
+- name: Check if RabbitMQ container is already running
+  become: true
+  command: docker ps -q -f name={{ rabbitmq_container_name }}
+  register: rmq_running
+  changed_when: false
+  when: rmq_start.rc != 0
+
+- name: Start existing RabbitMQ container
+  become: true
+  command: docker start {{ rabbitmq_container_name }}
+  when:
+    - rmq_start.rc != 0
+    - rmq_running.stdout | length > 0
+
+- name: Allow RabbitMQ AMQP port through firewall
+  become: true
+  command: "ufw allow {{ rabbitmq_port }}/tcp"
+  changed_when: false
+  when: firewall_enabled | default(true)
+
+- name: Allow RabbitMQ Management port through firewall
+  become: true
+  command: "ufw allow {{ rabbitmq_mgmt_port }}/tcp"
+  changed_when: false
+  when: firewall_enabled | default(true)

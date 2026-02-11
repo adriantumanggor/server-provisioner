@@ -1,0 +1,46 @@
+---
+# ============================================================
+# Role: mongodb — MongoDB via Docker
+# ============================================================
+
+- name: Set MongoDB variables
+  set_fact:
+    mongodb_version: "{{ services.mongodb.version | default('7.0') }}"
+    mongodb_port: "{{ services.mongodb.port | default(27017) }}"
+    mongodb_container_name: "{{ project_name }}-mongodb"
+
+- name: Start MongoDB container
+  become: true
+  command: >
+    docker run -d
+    --name {{ mongodb_container_name }}
+    --restart always
+    --network {{ docker_network_name }}
+    -e MONGO_INITDB_ROOT_USERNAME={{ vault_mongodb_root_user }}
+    -e MONGO_INITDB_ROOT_PASSWORD={{ vault_mongodb_root_password }}
+    -p {{ mongodb_port }}:27017
+    -v {{ project_dir }}/mongodb/data:/data/db
+    mongo:{{ mongodb_version }}
+  register: mongo_start
+  failed_when: false
+  changed_when: mongo_start.rc == 0
+
+- name: Check if MongoDB container is already running
+  become: true
+  command: docker ps -q -f name={{ mongodb_container_name }}
+  register: mongo_running
+  changed_when: false
+  when: mongo_start.rc != 0
+
+- name: Start existing MongoDB container
+  become: true
+  command: docker start {{ mongodb_container_name }}
+  when:
+    - mongo_start.rc != 0
+    - mongo_running.stdout | length > 0
+
+- name: Allow MongoDB port through firewall
+  become: true
+  command: "ufw allow {{ mongodb_port }}/tcp"
+  changed_when: false
+  when: firewall_enabled | default(true)

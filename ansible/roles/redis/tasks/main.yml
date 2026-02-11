@@ -1,0 +1,45 @@
+---
+# ============================================================
+# Role: redis — Redis via Docker
+# ============================================================
+
+- name: Set Redis variables
+  set_fact:
+    redis_version: "{{ services.redis.version | default('alpine') }}"
+    redis_port: "{{ services.redis.port | default(6379) }}"
+    redis_container_name: "{{ project_name }}-redis"
+
+- name: Start Redis container
+  become: true
+  command: >
+    docker run -d
+    --name {{ redis_container_name }}
+    --restart always
+    --network {{ docker_network_name }}
+    -p {{ redis_port }}:6379
+    -v {{ project_dir }}/redis/data:/data
+    redis:{{ redis_version }}
+    redis-server --requirepass {{ vault_redis_password }} --appendonly yes
+  register: redis_start
+  failed_when: false
+  changed_when: redis_start.rc == 0
+
+- name: Check if Redis container is already running
+  become: true
+  command: docker ps -q -f name={{ redis_container_name }}
+  register: redis_running
+  changed_when: false
+  when: redis_start.rc != 0
+
+- name: Start existing Redis container
+  become: true
+  command: docker start {{ redis_container_name }}
+  when:
+    - redis_start.rc != 0
+    - redis_running.stdout | length > 0
+
+- name: Allow Redis port through firewall
+  become: true
+  command: "ufw allow {{ redis_port }}/tcp"
+  changed_when: false
+  when: firewall_enabled | default(true)

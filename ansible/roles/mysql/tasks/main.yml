@@ -1,0 +1,66 @@
+---
+# ============================================================
+# Role: mysql — MySQL via Docker
+# ============================================================
+
+- name: Set MySQL variables
+  set_fact:
+    mysql_version: "{{ services.mysql.version | default('8.0') }}"
+    mysql_port: "{{ services.mysql.port | default(3306) }}"
+    mysql_databases: "{{ services.mysql.databases | default([]) }}"
+    mysql_container_name: "{{ project_name }}-mysql"
+
+- name: Create MySQL data directory
+  become: true
+  file:
+    path: "{{ project_dir }}/mysql"
+    state: directory
+    mode: '0755'
+
+- name: Generate MySQL init script
+  become: true
+  template:
+    src: init.sql.j2
+    dest: "{{ project_dir }}/mysql/init.sql"
+    mode: '0644'
+  when: mysql_databases | length > 0
+
+- name: Start MySQL container
+  become: true
+  command: >
+    docker run -d
+    --name {{ mysql_container_name }}
+    --restart always
+    --network {{ docker_network_name }}
+    -e MYSQL_ROOT_PASSWORD={{ vault_mysql_root_password }}
+    -e MYSQL_USER={{ vault_mysql_user }}
+    -e MYSQL_PASSWORD={{ vault_mysql_password }}
+    -p {{ mysql_port }}:3306
+    -v {{ project_dir }}/mysql/data:/var/lib/mysql
+    {% if mysql_databases | length > 0 %}
+    -v {{ project_dir }}/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    {% endif %}
+    mysql:{{ mysql_version }}
+  register: mysql_start
+  failed_when: false
+  changed_when: mysql_start.rc == 0
+
+- name: Check if MySQL container is already running
+  become: true
+  command: docker ps -q -f name={{ mysql_container_name }}
+  register: mysql_running
+  changed_when: false
+  when: mysql_start.rc != 0
+
+- name: Start existing MySQL container
+  become: true
+  command: docker start {{ mysql_container_name }}
+  when:
+    - mysql_start.rc != 0
+    - mysql_running.stdout | length > 0
+
+- name: Allow MySQL port through firewall
+  become: true
+  command: "ufw allow {{ mysql_port }}/tcp"
+  changed_when: false
+  when: firewall_enabled | default(true)
